@@ -1,7 +1,62 @@
 import asyncio
 from re import search as regex_search, Pattern
 
-SLEEP_TIME = 0.1
+COMMAND_SEND_DELAY_DEFAULT = 1
+COMMAND_READ_DELAY_DEFAULT = 0.1
+
+class ConsoleCommands:
+    @staticmethod
+    def toggle_demoui():
+        return "demoui"
+
+    @staticmethod
+    def toggle_hitbox(ent_id: int | str) -> str:
+        return f"cl_ent_hitbox {ent_id}"
+
+    @staticmethod
+    def goto_tick(tick: int | str) -> str:
+        return f"demo_gototick {tick}"
+
+    @staticmethod
+    def create_images(name: str) -> list[str]:
+        return [
+            f"startmovie {name} png framerate 1",
+            f"endmovie"
+        ]
+
+    @staticmethod
+    def pause() -> str:
+        return "demo_pause"
+
+    @staticmethod
+    def resume() -> str:
+        return "demo_resume"
+
+    @staticmethod
+    def see_hud(drawn: bool) -> str:
+        val = "true" if drawn else "false"
+        return f"cl_drawhud {val}"
+
+    @staticmethod
+    def playdemo_from_demos(path: str):
+        return f"playdemo demos/{path}"
+
+    @staticmethod
+    def playdemo_full_path(path: str):
+        return f"playdemo {path}"
+
+    @staticmethod
+    def login(password: str):
+        return f"PASS {password}"
+
+    @staticmethod
+    def spectate_player(name: str):
+        return f"spec_player {name}"
+
+class ConsoleReturns:
+    state_changed_from_loading_to_ingame = "ChangeGameUIState: CSGO_GAME_UI_STATE_LOADINGSCREEN -> CSGO_GAME_UI_STATE_INGAME"
+    demo_paused = "CGameRules - paused"
+    demo_skip_finish = "Demo Skipping finished at tick "
 
 class CS2Console:
     def __init__(self, host: str, port: int):
@@ -11,8 +66,8 @@ class CS2Console:
         self.reader_stream: asyncio.StreamReader | None = None
         self.writer_stream: asyncio.StreamWriter | None = None
         
-        self.send_queue = asyncio.Queue()
-        self.read_queue = asyncio.Queue()
+        self._send_queue = asyncio.Queue()
+        self._read_queue = asyncio.Queue()
         
         self.reader_task = None
         self.writer_task = None
@@ -32,16 +87,20 @@ class CS2Console:
             self._writer_loop()
         )
 
-    async def send(self, cmd: str | list[str], delay: float = 1):
-        await self.send_queue.put(cmd)
-
-        await asyncio.sleep(delay)
+    async def send(self, cmd: str | list[str], delay: float = COMMAND_SEND_DELAY_DEFAULT):
+        if isinstance(cmd, list):
+            for i in cmd:
+                await self._send_queue.put(i)
+                await asyncio.sleep(delay)
+        else:
+            await self._send_queue.put(cmd)
+            await asyncio.sleep(delay)
 
 
     async def read(self):
-        return await self.read_queue.get()
+        return await self._read_queue.get()
 
-    async def wait_for_command(self, re_pattern: str | Pattern[str], delay: float = 0.1):
+    async def wait_for_command(self, re_pattern: str | Pattern[str], delay: float = COMMAND_READ_DELAY_DEFAULT):
         line = await self.read()
         while regex_search(re_pattern, line) is None:
             line = await self.read()
@@ -56,11 +115,11 @@ class CS2Console:
             if not line:
                 break
             
-            await self.read_queue.put(line.decode().strip())
+            await self._read_queue.put(line.decode().strip())
 
     async def _writer_loop(self):
         while self.writer_stream:
-            input = await self.send_queue.get()
+            input = await self._send_queue.get()
 
             print("TX:", repr(input))
 
