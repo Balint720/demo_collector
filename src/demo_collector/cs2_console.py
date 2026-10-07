@@ -1,7 +1,7 @@
 import asyncio
 from re import search as regex_search, Pattern
 
-COMMAND_SEND_DELAY_DEFAULT = 1
+COMMAND_SEND_DELAY_DEFAULT = 0.1
 COMMAND_READ_DELAY_DEFAULT = 0.1
 
 class ConsoleCommands:
@@ -57,6 +57,7 @@ class ConsoleReturns:
     state_changed_from_loading_to_ingame = "ChangeGameUIState: CSGO_GAME_UI_STATE_LOADINGSCREEN -> CSGO_GAME_UI_STATE_INGAME"
     demo_paused = "CGameRules - paused"
     demo_skip_finish = "Demo Skipping finished at tick "
+    movie_finish = "Finishing movie"
 
 class CS2Console:
     def __init__(self, host: str, port: int):
@@ -128,3 +129,4 @@ class CS2Console:
             )
 
             await self.writer_stream.drain()
+            await asyncio.sleep(COMMAND_SEND_DELAY_DEFAULT)
