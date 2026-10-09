@@ -4,6 +4,8 @@ from re import search as regex_search, Pattern
 COMMAND_SEND_DELAY_DEFAULT = 0.1
 COMMAND_READ_DELAY_DEFAULT = 0.1
 
+CONSOLE_PASSWORD = "careful854"
+
 class ConsoleCommands:
     @staticmethod
     def toggle_demoui():
@@ -12,6 +14,10 @@ class ConsoleCommands:
     @staticmethod
     def toggle_hitbox(ent_id: int | str) -> str:
         return f"cl_ent_hitbox {ent_id}"
+
+    @staticmethod
+    def set_ragdoll_limit(max_ragdolls: int) -> str:
+        return f"cl_ragdoll_limit {max_ragdolls}"
 
     @staticmethod
     def goto_tick(tick: int | str) -> str:
@@ -53,13 +59,29 @@ class ConsoleCommands:
     def spectate_player(name: str):
         return f"spec_player {name}"
 
+    @staticmethod
+    def enable_cheats():
+        return "sv_cheats true"
+
 class ConsoleReturns:
     state_changed_from_loading_to_ingame = "ChangeGameUIState: CSGO_GAME_UI_STATE_LOADINGSCREEN -> CSGO_GAME_UI_STATE_INGAME"
     demo_paused = "CGameRules - paused"
-    demo_skip_finish = "Demo Skipping finished at tick "
+    @staticmethod
+    def demo_skip_finish(tick: str):
+        return f"Demo Skipping finished at tick {tick}"
     movie_finish = "Finishing movie"
 
 class CS2Console:
+    @staticmethod
+    async def create_login_console() -> CS2Console:
+            console = CS2Console("127.0.0.1", 1212)
+            await console.start()
+
+            # Password
+            await console.send(ConsoleCommands.login(CONSOLE_PASSWORD))
+
+            return console
+
     def __init__(self, host: str, port: int):
         self.host = host
         self.port = port
