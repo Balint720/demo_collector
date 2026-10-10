@@ -6,6 +6,7 @@ from pandas import DataFrame
 from cs2_console import CS2Console, ConsoleCommands, ConsoleReturns
 import re
 import json
+import subprocess
 
 import os
 
@@ -13,6 +14,7 @@ from player_info import PlayerTickInfo, PosInfo
 
 DEMO_PATH = "/home/ram/.local/share/Steam/steamapps/common/Counter-Strike Global Offensive/game/csgo/demos"
 PROCESS_DEMO_PATH = "/home/ram/Projects/counter_strike_cv/solution/collection/processed_demos"
+MOVIE_PATH = "/home/ram/.local/share/Steam/steamapps/common/Counter-Strike Global Offensive/game/csgo/movie"
 TICK_NEG_OFFSET = 10
 TICKS_TO_MOVE = 10
 
@@ -38,14 +40,18 @@ async def process_demo(demo_file_name: str) -> None:
     
     ticks_df = parser.parse_ticks(["X", "Y", "Z", "pitch", "yaw", "steamid", "entity_id", "active_weapon_name", "team_num", "is_alive"], ticks=ticks)
 
-
-    # await write_tick_data(header_df, ticks, event_df, ticks_df)
+    folder = await write_tick_data(header_df, ticks, event_df, ticks_df)
 
     console = await CS2Console.create_login_console()
 
     await create_images(ticks, event_df, ticks_df, demo_file_name, console)
 
-async def write_tick_data(header: Dict[str, str], ticks: list[int], event_df: DataFrame, ticks_df: DataFrame) -> None:
+    if folder:
+        os.mkdir(f"{folder}/images")
+        subprocess.run(["scripts/move_movies_to_folder.sh", MOVIE_PATH, f"{folder}/images"])
+
+
+async def write_tick_data(header: Dict[str, str], ticks: list[int], event_df: DataFrame, ticks_df: DataFrame) -> str:
     main_folder = f"{PROCESS_DEMO_PATH}/{header.get("demo_version_guid")}"
     os.mkdir(main_folder)
 
@@ -86,49 +92,56 @@ async def write_tick_data(header: Dict[str, str], ticks: list[int], event_df: Da
         json.dump([player.model_dump() for player in players], tick_player_info_file, indent=4)
         tick_player_info_file.close()
 
+    return main_folder
+
 async def create_images(ticks: list[int], event_df: DataFrame, ticks_df: DataFrame, demo_file_name: str, console: CS2Console) -> None:
-    # Load parsed demo
-    await console.send(ConsoleCommands.playdemo_from_demos(demo_file_name))
+    try:
+        # Load parsed demo
+        await console.send(ConsoleCommands.playdemo_from_demos(demo_file_name))
 
-    await console.wait_for_command(ConsoleReturns.state_changed_from_loading_to_ingame, 3.0)
+        await console.wait_for_command(ConsoleReturns.state_changed_from_loading_to_ingame, 3.0)
 
-    # Demo view settings
-    await console.send(ConsoleCommands.enable_cheats(), 0.1)
-    await console.send(ConsoleCommands.see_hud(False), 0.1)
-    await console.send(ConsoleCommands.toggle_demoui(), 0.1)
-    # await console.send(ConsoleCommands.set_ragdoll_limit(0))
-    await console.send(ConsoleCommands.pause())
-    await console.wait_for_command(ConsoleReturns.demo_paused)
-
-    for tick in ticks:
-        tickinfo = ticks_df[ticks_df["tick"] == tick]
-        eventinfo = event_df[event_df["tick"] - TICK_NEG_OFFSET == tick]
-        if (eventinfo is None):
-            continue
-
-
-        await console.send(ConsoleCommands.spectate_player(eventinfo["attacker_name"].item()))
-
-        await console.send(ConsoleCommands.goto_tick(tick-TICKS_TO_MOVE), 0.2)
-        await console.wait_for_command(ConsoleReturns.demo_skip_finish(str(tick-TICKS_TO_MOVE)), 0.1)
-        await console.send(ConsoleCommands.goto_tick(tick-2), 0.2)
-        await console.send(ConsoleCommands.goto_tick(tick-1), 0.2)
-        await console.send(ConsoleCommands.goto_tick(tick), 0.5)
-
-
-        await console.send(ConsoleCommands.create_images("tick_" + str(tick) + "_"), 0.1)
-        await console.wait_for_command(ConsoleReturns.movie_finish)
-
-        await toggle_hitboxes_except_attacker(tickinfo=tickinfo,attacker_ent_id=eventinfo["attacker_entity_id"].item(), console=console)    
-        await console.send(ConsoleCommands.create_images("tick_" + str(tick) + "_hitbox_"), 0.1)
-        await console.wait_for_command(ConsoleReturns.movie_finish)
-        await toggle_hitboxes_except_attacker(tickinfo=tickinfo,attacker_ent_id=eventinfo["attacker_entity_id"].item(), console=console)
-
-        await console.send(ConsoleCommands.resume())
+        # Demo view settings
+        await console.send(ConsoleCommands.enable_cheats(), 0.1)
+        await console.send(ConsoleCommands.see_hud(False), 0.1)
+        await console.send(ConsoleCommands.toggle_demoui(), 0.1)
+        # await console.send(ConsoleCommands.set_ragdoll_limit(0))
         await console.send(ConsoleCommands.pause())
+        await console.wait_for_command(ConsoleReturns.demo_paused)
 
-def move_images():
-    pass
+        for tick in ticks:
+            tickinfo = ticks_df[ticks_df["tick"] == tick]
+            eventinfo = event_df[event_df["tick"] - TICK_NEG_OFFSET == tick]
+            if (eventinfo is None):
+                continue
+
+
+            await console.send(ConsoleCommands.spectate_player(eventinfo["attacker_name"].item()))
+
+            await console.send(ConsoleCommands.goto_tick(tick-TICKS_TO_MOVE), 0.2)
+            await console.wait_for_command(ConsoleReturns.demo_skip_finish(str(tick-TICKS_TO_MOVE)), 0.1, 1.0)
+            await console.send(ConsoleCommands.goto_tick(tick-2), 0.2)
+            await console.send(ConsoleCommands.goto_tick(tick-1), 0.2)
+            await console.send(ConsoleCommands.goto_tick(tick), 0.5)
+
+            await console.wait_for_command(ConsoleReturns.demo_skip_finish(str(tick)), 0.5, 1.0)
+
+            await console.send(ConsoleCommands.create_images("tick_" + str(tick) + "_"), 0.1)
+            await console.wait_for_command(ConsoleReturns.movie_finish)
+
+            await toggle_hitboxes_except_attacker(tickinfo=tickinfo,attacker_ent_id=eventinfo["attacker_entity_id"].item(), console=console)
+
+            await console.send(ConsoleCommands.create_images("tick_" + str(tick) + "_hitbox_"), 0.1)
+            await console.wait_for_command(ConsoleReturns.movie_finish)
+
+            await toggle_hitboxes_except_attacker(tickinfo=tickinfo,attacker_ent_id=eventinfo["attacker_entity_id"].item(), console=console)
+
+            await console.send(ConsoleCommands.resume())
+            await console.send(ConsoleCommands.pause())
+    except KeyboardInterrupt:
+        print("Stop creating images for this demo")
+        return
+
 
 
 if __name__ == "__main__":

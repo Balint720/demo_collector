@@ -123,10 +123,27 @@ class CS2Console:
     async def read(self):
         return await self._read_queue.get()
 
-    async def wait_for_command(self, re_pattern: str | Pattern[str], delay: float = COMMAND_READ_DELAY_DEFAULT):
-        line = await self.read()
-        while regex_search(re_pattern, line) is None:
-            line = await self.read()
+    async def wait_for_command(
+        self,
+        re_pattern: str | Pattern[str],
+        delay: float = COMMAND_READ_DELAY_DEFAULT,
+        timeout: float = 0.0,
+    ) -> None:
+        deadline = asyncio.get_running_loop().time() + timeout if timeout != 0.0 else None
+        while True:
+            if deadline is None:
+                line = await self.read()
+            else:
+                remaining = deadline - asyncio.get_running_loop().time()
+                if remaining <= 0:
+                    return
+                try:
+                    line = await asyncio.wait_for(self.read(), timeout=remaining)
+                except TimeoutError:
+                    return
+
+            if regex_search(re_pattern, line) is not None:
+                break
 
         await asyncio.sleep(delay)
 
