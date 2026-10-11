@@ -9,6 +9,7 @@ import json
 import subprocess
 
 import os
+import sys
 
 from player_info import PlayerTickInfo, PosInfo
 
@@ -16,7 +17,7 @@ DEMO_PATH = "/home/ram/.local/share/Steam/steamapps/common/Counter-Strike Global
 PROCESS_DEMO_PATH = "/home/ram/Projects/counter_strike_cv/solution/collection/processed_demos"
 MOVIE_PATH = "/home/ram/.local/share/Steam/steamapps/common/Counter-Strike Global Offensive/game/csgo/movie"
 TICK_NEG_OFFSET = 10
-TICKS_TO_MOVE = 10
+TICKS_TO_MOVE = 20
 
 def get_rows_with_tick(data: DataFrame, tick: int) -> DataFrame:
     return data[data["tick"] == tick]
@@ -40,7 +41,7 @@ async def process_demo(demo_file_name: str) -> None:
     
     ticks_df = parser.parse_ticks(["X", "Y", "Z", "pitch", "yaw", "steamid", "entity_id", "active_weapon_name", "team_num", "is_alive"], ticks=ticks)
 
-    folder = await write_tick_data(header_df, ticks, event_df, ticks_df)
+    folder = await write_tick_data(demo_file_name, header_df, ticks, event_df, ticks_df)
 
     console = await CS2Console.create_login_console()
 
@@ -51,9 +52,13 @@ async def process_demo(demo_file_name: str) -> None:
         subprocess.run(["scripts/move_movies_to_folder.sh", MOVIE_PATH, f"{folder}/images"])
 
 
-async def write_tick_data(header: Dict[str, str], ticks: list[int], event_df: DataFrame, ticks_df: DataFrame) -> str:
-    main_folder = f"{PROCESS_DEMO_PATH}/{header.get("demo_version_guid")}"
-    os.mkdir(main_folder)
+async def write_tick_data(demo_file_name: str, header: Dict[str, str], ticks: list[int], event_df: DataFrame, ticks_df: DataFrame) -> str:
+    main_folder = f"{PROCESS_DEMO_PATH}/{demo_file_name}"
+    try:
+        os.mkdir(main_folder)
+    except FileExistsError:
+        print("Folder already exists, we assume files were already written")
+        return main_folder
 
     generic_info_file = open(f"{main_folder}/metadata.json","w+")
     json.dump(header, generic_info_file)
@@ -83,7 +88,7 @@ async def write_tick_data(header: Dict[str, str], ticks: list[int], event_df: Da
                     yaw=player_tick["yaw"]
                 ),
                 is_alive=player_tick["is_alive"],
-                info_is_this_perspective=(str(player_tick["steamid"].item())==str(eventinfo["attacker_steamid"].item())),
+                info_is_this_perspective=(str(player_tick["steamid"].item())==str(eventinfo["attacker_steamid"].head(1).item())),
                 weapon=player_tick["active_weapon_name"] if type(player_tick["active_weapon_name"]) is str else "N/A"
             )
 
@@ -108,6 +113,18 @@ async def create_images(ticks: list[int], event_df: DataFrame, ticks_df: DataFra
         # await console.send(ConsoleCommands.set_ragdoll_limit(0))
         await console.send(ConsoleCommands.pause())
         await console.wait_for_command(ConsoleReturns.demo_paused)
+        first_pause_line: str | None = None
+        while first_pause_line is None:
+            await console.send(ConsoleCommands.goto_tick(0))
+            first_pause_line = await console.wait_for_command(ConsoleReturns.demo_paused)
+
+        first_pause_line = (result := re.search("[0-9]+", first_pause_line)) and result[0]
+        if first_pause_line is None:
+            print("Couldn't get offset")
+            raise Exception
+        
+        offset = int(first_pause_line)
+
 
         for tick in ticks:
             tickinfo = ticks_df[ticks_df["tick"] == tick]
@@ -116,27 +133,31 @@ async def create_images(ticks: list[int], event_df: DataFrame, ticks_df: DataFra
                 continue
 
 
-            await console.send(ConsoleCommands.spectate_player(eventinfo["attacker_name"].item()))
+            await console.send(ConsoleCommands.spectate_player(eventinfo["attacker_name"].head(1).item()))
 
             await console.send(ConsoleCommands.goto_tick(tick-TICKS_TO_MOVE), 0.2)
-            await console.wait_for_command(ConsoleReturns.demo_skip_finish(str(tick-TICKS_TO_MOVE)), 0.1, 1.0)
-            await console.send(ConsoleCommands.goto_tick(tick-2), 0.2)
-            await console.send(ConsoleCommands.goto_tick(tick-1), 0.2)
-            await console.send(ConsoleCommands.goto_tick(tick), 0.5)
+            await console.send(ConsoleCommands.goto_tick(tick-int(TICKS_TO_MOVE/2)), 0.2)
+            await console.send(ConsoleCommands.goto_tick(tick))
+            # await console.wait_for_command(ConsoleReturns.demo_skip_finish(str(tick-TICKS_TO_MOVE)), 0.1, 1.0)
 
-            await console.wait_for_command(ConsoleReturns.demo_skip_finish(str(tick)), 0.5, 1.0)
+            # await console.send(ConsoleCommands.resume(), 0.0)
+            # await console.send(ConsoleCommands.pause_at_servertick(tick + offset))
 
-            await console.send(ConsoleCommands.create_images("tick_" + str(tick) + "_"), 0.1)
+            await console.wait_for_command(ConsoleReturns.demo_paused, 0.5)
+
+            await console.send(ConsoleCommands.create_image_movie("tick_" + str(tick) + "_"), 0.1)
             await console.wait_for_command(ConsoleReturns.movie_finish)
+            # await console.wait_for_command(ConsoleReturns.screenshot_finish, 0.1, 1.0)
 
-            await toggle_hitboxes_except_attacker(tickinfo=tickinfo,attacker_ent_id=eventinfo["attacker_entity_id"].item(), console=console)
+            await toggle_hitboxes_except_attacker(tickinfo=tickinfo,attacker_ent_id=eventinfo["attacker_entity_id"].head(1).item(), console=console)
 
-            await console.send(ConsoleCommands.create_images("tick_" + str(tick) + "_hitbox_"), 0.1)
+            await console.send(ConsoleCommands.create_image_movie("tick_" + str(tick) + "_hitbox_"), 0.1)
             await console.wait_for_command(ConsoleReturns.movie_finish)
+            # await console.wait_for_command(ConsoleReturns.screenshot_finish, 0.1, 1.0)
 
-            await toggle_hitboxes_except_attacker(tickinfo=tickinfo,attacker_ent_id=eventinfo["attacker_entity_id"].item(), console=console)
+            await toggle_hitboxes_except_attacker(tickinfo=tickinfo,attacker_ent_id=eventinfo["attacker_entity_id"].head(1).item(), console=console)
 
-            await console.send(ConsoleCommands.resume())
+            await console.send(ConsoleCommands.resume(), 0.5)
             await console.send(ConsoleCommands.pause())
     except KeyboardInterrupt:
         print("Stop creating images for this demo")
@@ -145,4 +166,8 @@ async def create_images(ticks: list[int], event_df: DataFrame, ticks_df: DataFra
 
 
 if __name__ == "__main__":
-    asyncio.run(process_demo("gamerlegion-vs-sinners-m1-nuke.dem"))
+    if len(sys.argv) < 2:
+        print("Usage: image_creator.py <demo-file-name>")
+        exit(2)
+    asyncio.run(process_demo(sys.argv[1]))
+    exit(0)

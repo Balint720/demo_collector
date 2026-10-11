@@ -24,11 +24,15 @@ class ConsoleCommands:
         return f"demo_gototick {tick}"
 
     @staticmethod
-    def create_images(name: str) -> list[str]:
+    def create_image_movie(name: str) -> list[str]:
         return [
             f"startmovie {name} png framerate 1",
             f"endmovie"
         ]
+
+    @staticmethod
+    def create_image_screenshot(name: str) -> str:
+        return f"png_screenshot {name}"
 
     @staticmethod
     def pause() -> str:
@@ -63,6 +67,10 @@ class ConsoleCommands:
     def enable_cheats():
         return "sv_cheats true"
 
+    @staticmethod
+    def pause_at_servertick(tick: str | int):
+        return f"demo_pauseatservertick {str(tick)}"
+
 class ConsoleReturns:
     state_changed_from_loading_to_ingame = "ChangeGameUIState: CSGO_GAME_UI_STATE_LOADINGSCREEN -> CSGO_GAME_UI_STATE_INGAME"
     demo_paused = "CGameRules - paused"
@@ -70,6 +78,7 @@ class ConsoleReturns:
     def demo_skip_finish(tick: str):
         return f"Demo Skipping finished at tick {tick}"
     movie_finish = "Finishing movie"
+    screenshot_finish = "Screenshot written to:"
 
 class CS2Console:
     @staticmethod
@@ -128,7 +137,7 @@ class CS2Console:
         re_pattern: str | Pattern[str],
         delay: float = COMMAND_READ_DELAY_DEFAULT,
         timeout: float = 0.0,
-    ) -> None:
+    ) -> str | None:
         deadline = asyncio.get_running_loop().time() + timeout if timeout != 0.0 else None
         while True:
             if deadline is None:
@@ -143,9 +152,10 @@ class CS2Console:
                     return
 
             if regex_search(re_pattern, line) is not None:
-                break
+                await asyncio.sleep(delay)
+                return line
 
-        await asyncio.sleep(delay)
+        
 
 
     async def _reader_loop(self):
