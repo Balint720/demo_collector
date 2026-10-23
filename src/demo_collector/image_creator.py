@@ -30,7 +30,10 @@ async def toggle_hitboxes_except_attacker(tickinfo: DataFrame, attacker_ent_id: 
     return 0
 
 async def process_demo(demo_file_name: str) -> None:
-    parser = DemoParser(f"{DEMO_PATH}/{demo_file_name}")
+    if demo_file_name.startswith('/'):
+        parser = DemoParser(demo_file_name)
+    else:
+        parser = DemoParser(f"{DEMO_PATH}/{demo_file_name}")
 
     header_df = parser.parse_header()
     event_df = parser.parse_event("player_death", player=["X", "Y", "Z", "pitch", "yaw", "steamid", "entity_id", "active_weapon_name", "team_num", "is_alive"], other=["tick"])
