@@ -127,6 +127,9 @@ async def create_images(ticks: list[int], event_df: DataFrame, ticks_df: DataFra
             raise Exception
         
         offset = int(first_pause_line)
+        demo_name: str = "NOTFOUND"
+        if (filtered_name := re.match(r"[^/].*\.\d[3-5]", demo_file_name)) is not None:
+            demo_name = filtered_name.string.split('.')[0]
 
 
         for tick in ticks:
@@ -148,14 +151,16 @@ async def create_images(ticks: list[int], event_df: DataFrame, ticks_df: DataFra
 
             await console.wait_for_command(ConsoleReturns.demo_paused, 0.5)
 
-            await console.send(ConsoleCommands.create_image_movie("tick_" + str(tick) + "_"), 0.1)
+            await console.send(ConsoleCommands.create_image_movie(demo_name + "tick_" + str(tick) + "_"), 0.1)
             await console.wait_for_command(ConsoleReturns.movie_finish)
+            # await console.send(ConsoleCommands.create_image_screenshot(demo_name + "_tick_" + str(tick) + "_"), 0.1)
             # await console.wait_for_command(ConsoleReturns.screenshot_finish, 0.1, 1.0)
 
             await toggle_hitboxes_except_attacker(tickinfo=tickinfo,attacker_ent_id=eventinfo["attacker_entity_id"].head(1).item(), console=console)
 
-            await console.send(ConsoleCommands.create_image_movie("tick_" + str(tick) + "_hitbox_"), 0.1)
+            await console.send(ConsoleCommands.create_image_movie(demo_name + "_tick_" + str(tick) + "_hitbox_"), 0.1)
             await console.wait_for_command(ConsoleReturns.movie_finish)
+            # await console.send(ConsoleCommands.create_image_screenshot(demo_name + "_tick_" + str(tick) + "_hitbox_"), 0.1)
             # await console.wait_for_command(ConsoleReturns.screenshot_finish, 0.1, 1.0)
 
             await toggle_hitboxes_except_attacker(tickinfo=tickinfo,attacker_ent_id=eventinfo["attacker_entity_id"].head(1).item(), console=console)
