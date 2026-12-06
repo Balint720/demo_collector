@@ -144,24 +144,16 @@ async def create_images(ticks: list[int], event_df: DataFrame, ticks_df: DataFra
             await console.send(ConsoleCommands.goto_tick(tick-TICKS_TO_MOVE), 0.2)
             await console.send(ConsoleCommands.goto_tick(tick-int(TICKS_TO_MOVE/2)), 0.2)
             await console.send(ConsoleCommands.goto_tick(tick))
-            # await console.wait_for_command(ConsoleReturns.demo_skip_finish(str(tick-TICKS_TO_MOVE)), 0.1, 1.0)
-
-            # await console.send(ConsoleCommands.resume(), 0.0)
-            # await console.send(ConsoleCommands.pause_at_servertick(tick + offset))
 
             await console.wait_for_command(ConsoleReturns.demo_paused, 0.5)
 
             await console.send(ConsoleCommands.create_image_movie(demo_name + "tick_" + str(tick) + "_"), 0.1)
             await console.wait_for_command(ConsoleReturns.movie_finish)
-            # await console.send(ConsoleCommands.create_image_screenshot(demo_name + "_tick_" + str(tick) + "_"), 0.1)
-            # await console.wait_for_command(ConsoleReturns.screenshot_finish, 0.1, 1.0)
 
             await toggle_hitboxes_except_attacker(tickinfo=tickinfo,attacker_ent_id=eventinfo["attacker_entity_id"].head(1).item(), console=console)
 
             await console.send(ConsoleCommands.create_image_movie(demo_name + "_tick_" + str(tick) + "_hitbox_"), 0.1)
             await console.wait_for_command(ConsoleReturns.movie_finish)
-            # await console.send(ConsoleCommands.create_image_screenshot(demo_name + "_tick_" + str(tick) + "_hitbox_"), 0.1)
-            # await console.wait_for_command(ConsoleReturns.screenshot_finish, 0.1, 1.0)
 
             await toggle_hitboxes_except_attacker(tickinfo=tickinfo,attacker_ent_id=eventinfo["attacker_entity_id"].head(1).item(), console=console)
 
